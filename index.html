@@ -1,0 +1,567 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gerador de Invoice</title>
+<style>
+  :root {
+    --ink: #111;
+    --muted: #6b7280;
+    --line: #e5e7eb;
+    --bg: #f3f4f6;
+    --navy: #1F3864;
+    --navy-soft: #e8edf5;
+    --cell: #F2F4F7;
+    --cell-line: #C9CED6;
+    --fill: #0B4FA8;
+    --danger: #b42318;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+    color: var(--ink);
+    background: var(--bg);
+    font-size: 14px;
+  }
+  .app {
+    display: grid;
+    grid-template-columns: minmax(340px, 430px) 1fr;
+    min-height: 100vh;
+  }
+
+  /* ================= Formulário ================= */
+  .form {
+    background: #fff;
+    border-right: 1px solid var(--line);
+    padding: 24px 24px 0;
+    overflow-y: auto;
+    max-height: 100vh;
+    position: sticky;
+    top: 0;
+  }
+  .form h1 { font-size: 18px; margin: 0 0 4px; }
+  .form .sub { color: var(--muted); margin: 0 0 20px; font-size: 13px; line-height: 1.45; }
+  fieldset {
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 14px 14px 4px;
+    margin: 0 0 16px;
+  }
+  legend {
+    font-weight: 600; font-size: 12px; text-transform: uppercase;
+    letter-spacing: .04em; color: var(--navy); padding: 0 6px;
+  }
+  label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+  label .req { color: var(--danger); }
+  .field { margin-bottom: 12px; }
+  input, textarea, select {
+    width: 100%; padding: 8px 10px;
+    border: 1px solid #d1d5db; border-radius: 6px;
+    font: inherit; color: var(--ink); background: #fff;
+  }
+  textarea { resize: vertical; min-height: 56px; }
+  input:focus, textarea:focus, select:focus { outline: 2px solid var(--navy-soft); border-color: var(--navy); }
+  .invalid { border-color: var(--danger) !important; background: #fff6f5 !important; }
+  .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .hint { font-size: 11.5px; color: var(--muted); margin: -4px 0 12px; line-height: 1.4; }
+  .fixed-box {
+    background: var(--navy-soft); border-radius: 6px;
+    padding: 10px 12px; font-size: 12px; line-height: 1.5; margin-bottom: 12px;
+  }
+
+  .val-row { display: grid; grid-template-columns: 1fr 120px 26px; gap: 6px; margin-bottom: 6px; }
+  .val-row input { padding: 7px 8px; }
+  .val-row .remove {
+    border: 0; background: none; color: var(--muted); cursor: pointer; font-size: 18px; line-height: 1;
+  }
+  .val-row .remove:hover { color: var(--danger); }
+  .val-total {
+    display: flex; justify-content: space-between; align-items: center;
+    border-top: 2px solid var(--navy); margin-top: 8px; padding: 8px 0 12px; font-weight: 700;
+  }
+
+  .out { border: 1px solid var(--line); border-radius: 6px; padding: 10px; margin-bottom: 10px; background: #fafafa; }
+  .out .top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; gap: 8px; }
+  .out .lbl { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+  .out .txt { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
+
+  button.btn {
+    font: inherit; border-radius: 6px; padding: 9px 14px; cursor: pointer;
+    border: 1px solid #d1d5db; background: #fff; color: var(--ink);
+  }
+  button.btn:hover { background: #f9fafb; border-color: var(--navy); }
+  button.primary { background: var(--navy); border-color: var(--navy); color: #fff; font-weight: 600; }
+  button.primary:hover { background: #162a4d; }
+  button.small { padding: 5px 10px; font-size: 12px; }
+  button.copied { background: var(--navy); color: #fff; border-color: var(--navy); }
+  .actions {
+    position: sticky; bottom: 0; background: #fff;
+    padding: 14px 0 20px; border-top: 1px solid var(--line);
+    display: grid; grid-template-columns: 1fr 1fr; gap: 8px;
+  }
+  .actions .primary { padding: 12px; font-size: 15px; }
+  .toast {
+    position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%);
+    background: var(--ink); color: #fff; padding: 10px 16px; border-radius: 6px;
+    font-size: 13px; opacity: 0; transition: opacity .2s; pointer-events: none; z-index: 10;
+  }
+  .toast.show { opacity: 1; }
+
+  /* ================= Invoice (mesmo layout do modelo da Imperium) ================= */
+  .preview-wrap { padding: 32px; overflow: auto; }
+  .page {
+    width: 210mm; min-height: 297mm; margin: 0 auto;
+    background: #fff; box-shadow: 0 2px 18px rgba(0,0,0,.08);
+    padding: 20mm 18mm;
+    color: #111; font-size: 10.5pt; line-height: 1.45;
+    display: flex; flex-direction: column; gap: 14px;
+  }
+  .inv-title { font-size: 20pt; letter-spacing: .04em; font-weight: 700; margin: 0; }
+  .inv-sub { color: #555; font-size: 9.5pt; margin-top: 2px; }
+  .bar {
+    background: var(--navy); color: #fff; font-weight: 600;
+    font-size: 9pt; letter-spacing: .05em; padding: 6px 9px;
+    margin-bottom: -14px;
+  }
+  .page table { width: 100%; border-collapse: collapse; }
+  .page td { border: 1px solid var(--cell-line); padding: 7px 9px; vertical-align: top; }
+  .page td.k { background: var(--cell); font-weight: 600; width: 32%; }
+  .page td.amt { text-align: right; white-space: nowrap; }
+  .page .total td { font-weight: 700; }
+  .placeholder { color: var(--fill); font-style: italic; }
+  .settle { font-size: 9pt; color: #333; }
+
+  @media (max-width: 1100px) {
+    .app { grid-template-columns: 1fr; }
+    .form { position: static; max-height: none; border-right: 0; }
+    .preview-wrap { padding: 12px; }
+  }
+
+  /* ================= Impressão / PDF ================= */
+  @page { size: A4; margin: 0; }
+  @media print {
+    body { background: #fff; }
+    .form, .toast { display: none !important; }
+    .app { display: block; }
+    .preview-wrap { padding: 0; overflow: visible; }
+    .page { box-shadow: none; margin: 0; }
+    * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  }
+</style>
+</head>
+<body>
+
+<div class="app">
+  <!-- ======================= FORMULÁRIO ======================= -->
+  <form class="form" id="form" autocomplete="on" onsubmit="return false">
+    <h1>Gerador de Invoice</h1>
+    <p class="sub">Preencha à esquerda, confira à direita e clique em <b>Gerar PDF</b>. Todos os campos são obrigatórios. Os dados da sua empresa ficam salvos neste navegador.</p>
+
+    <fieldset>
+      <legend>Invoice</legend>
+      <div class="row">
+        <div class="field">
+          <label for="invNumber">Invoice No. <span class="req">*</span></label>
+          <input id="invNumber" required placeholder="INV-0001">
+        </div>
+        <div class="field">
+          <label for="issueDate">Issue Date <span class="req">*</span></label>
+          <input id="issueDate" type="date" required>
+        </div>
+      </div>
+      <p class="hint">Use o próximo número do seu controle, sem repetir. A data é a data real de emissão: não use a data do pagamento nem data retroativa.</p>
+    </fieldset>
+
+    <fieldset>
+      <legend>Sua empresa (From / Service provider)</legend>
+      <div class="field">
+        <label for="pName">Razão social completa <span class="req">*</span></label>
+        <input id="pName" data-save required placeholder="MINHA EMPRESA LTDA">
+      </div>
+      <div class="field">
+        <label for="pCnpj">CNPJ <span class="req">*</span></label>
+        <input id="pCnpj" data-save required placeholder="00.000.000/0000-00" inputmode="numeric" maxlength="18">
+      </div>
+      <div class="field">
+        <label for="pAddress">Endereço, cidade, estado, CEP <span class="req">*</span></label>
+        <textarea id="pAddress" data-save required placeholder="Rua Exemplo, 123, Centro, São Paulo, SP, 01000-000, Brazil"></textarea>
+      </div>
+      <div class="field">
+        <label for="pEmail">E-mail de contato <span class="req">*</span></label>
+        <input id="pEmail" type="email" data-save required placeholder="financeiro@minhaempresa.com.br">
+      </div>
+      <div class="field">
+        <label for="contractDate">Data do seu contrato com a Imperium <span class="req">*</span></label>
+        <input id="contractDate" type="date" data-save required>
+      </div>
+      <p class="hint">A data do contrato não aparece no invoice. Ela entra na descrição da NFS-e, junto com o número do invoice.</p>
+    </fieldset>
+
+    <fieldset>
+      <legend>Serviço</legend>
+      <div class="field">
+        <label for="period">Mês de referência <span class="req">*</span></label>
+        <input id="period" type="month" required>
+      </div>
+      <div class="field">
+        <label for="activity">Atividade do seu contrato <span class="req">*</span></label>
+        <select id="activity" data-save></select>
+      </div>
+      <div id="otherBox" hidden>
+        <div class="field">
+          <label for="actPt">Atividade em português <span class="req">*</span></label>
+          <input id="actPt" data-save placeholder="consultoria em marketing">
+        </div>
+        <div class="field">
+          <label for="actEn">Atividade em inglês <span class="req">*</span></label>
+          <input id="actEn" data-save placeholder="Marketing consulting services">
+        </div>
+      </div>
+      <p class="hint">A atividade precisa ser a do seu contrato. Se nenhuma opção descreve o seu serviço, escolha "Outra" e escreva nos dois idiomas.</p>
+    </fieldset>
+
+    <fieldset>
+      <legend>Valores da solicitação (R$)</legend>
+      <p class="hint" style="margin-top:0">Lance cada valor que o Financeiro enviou na solicitação. O invoice sai com uma linha só, com a soma de todos.</p>
+      <div id="values"></div>
+      <button type="button" class="btn small" id="addValue">+ Adicionar valor</button>
+      <div class="val-total"><span>Total</span><span id="formTotal">R$ 0,00</span></div>
+    </fieldset>
+
+    <fieldset>
+      <legend>Textos para a NFS-e e o e-mail</legend>
+      <div class="out">
+        <div class="top"><span class="lbl">Descrição do serviço (NFS-e)</span><button type="button" class="btn small" data-copy="outNfse">Copiar</button></div>
+        <div class="txt" id="outNfse"></div>
+      </div>
+      <div class="out">
+        <div class="top"><span class="lbl">Assunto do e-mail</span><button type="button" class="btn small" data-copy="outSubject">Copiar</button></div>
+        <div class="txt" id="outSubject"></div>
+      </div>
+      <div class="out">
+        <div class="top"><span class="lbl">Enviar para</span><button type="button" class="btn small" data-copy="outMail">Copiar</button></div>
+        <div class="txt" id="outMail"></div>
+      </div>
+      <p class="hint">Envie o invoice e a NFS-e em PDF, juntos, no mesmo e-mail.</p>
+    </fieldset>
+
+    <div class="actions">
+      <button type="button" class="btn primary" id="btnPdf">Gerar PDF</button>
+      <button type="button" class="btn" id="btnNew">Novo invoice</button>
+    </div>
+  </form>
+
+  <!-- ======================= INVOICE ======================= -->
+  <div class="preview-wrap">
+    <div class="page" id="invoice" lang="en">
+      <div>
+        <h2 class="inv-title">COMMERCIAL INVOICE</h2>
+        <div class="inv-sub">Currency: BRL</div>
+      </div>
+
+      <table><tbody>
+        <tr>
+          <td class="k" style="width:18%">Invoice No.</td><td data-out="invNumber"></td>
+          <td class="k" style="width:18%">Issue Date</td><td data-out="issueDate"></td>
+        </tr>
+      </tbody></table>
+
+      <div class="bar">FROM / SERVICE PROVIDER</div>
+      <table><tbody>
+        <tr><td class="k">Legal Name</td><td data-out="pName"></td></tr>
+        <tr><td class="k">CNPJ / Brazilian Tax ID</td><td data-out="pCnpj"></td></tr>
+        <tr><td class="k">Address</td><td data-out="pAddress"></td></tr>
+        <tr><td class="k">E-mail</td><td data-out="pEmail"></td></tr>
+      </tbody></table>
+
+      <div class="bar">BILL TO / CUSTOMER</div>
+      <table><tbody>
+        <tr><td class="k">Legal Name</td><td id="btName"></td></tr>
+        <tr><td class="k">Registered Office</td><td id="btAddress"></td></tr>
+        <tr><td class="k">Country</td><td id="btCountry"></td></tr>
+        <tr><td class="k">Business Number (BN)</td><td id="btBn"></td></tr>
+      </tbody></table>
+
+      <div class="bar">SERVICES</div>
+      <table><tbody>
+        <tr><td class="k" style="width:70%">Description of Services</td><td class="k amt" style="width:30%">Amount</td></tr>
+        <tr><td id="outDesc"></td><td class="amt" id="outAmount"></td></tr>
+        <tr class="total"><td class="k">TOTAL AMOUNT DUE</td><td class="k amt" id="outTotal"></td></tr>
+      </tbody></table>
+
+      <div class="settle" id="settle"></div>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+/* ================================================================
+   DADOS FIXOS DA IMPERIUM — se algo mudar, altere só aqui.
+   ================================================================ */
+const BILL_TO = {
+  name: 'IMPERIUM STRATEGIC OPERATIONS LP',
+  address: '300 Supertest Road, Unit 1, North York, Ontario M3J 2M2, Canada',
+  country: 'Canada',
+  bn: '700328362',
+  financeEmail: 'finance@imperiumoperationslp.com'
+};
+const SETTLEMENT = 'Settlement: payment will be made by IMPERIUM STRATEGIC OPERATIONS LP by international ' +
+  'wire transfer in U.S. Dollars (USD), converted from the total BRL amount above at the exchange rate ' +
+  'of the payment date. The total BRL amount must match the corresponding NFS-e.';
+
+/* Atividades do modelo: [português (NFS-e), inglês (invoice)] */
+const ACTIVITIES = [
+  ['edição de vídeo e produção audiovisual', 'Video editing and audiovisual production services'],
+  ['redação publicitária e criação de conteúdo', 'Copywriting and advertising content creation services'],
+  ['mídia e tráfego pago em plataformas', 'Media and paid traffic services on platforms'],
+  ['relacionamento e suporte ao cliente', 'Customer relationship and support services'],
+  ['desenvolvimento de software', 'Software development services'],
+  ['análise de dados', 'Data analysis services'],
+  ['apoio administrativo e financeiro', 'Administrative and financial support services'],
+  ['gestão de projetos', 'Project management services'],
+  ['recrutamento e gestão de pessoas', 'Recruitment and people management services']
+];
+const OTHER = 'other';
+
+const STORAGE_KEY = 'invoiceGenerator.v2';
+const MONTHS_EN = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+const MONTHS_PT = ['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'];
+
+const $ = (s) => document.querySelector(s);
+const $$ = (s) => document.querySelectorAll(s);
+
+/* ---------------- Utilidades ---------------- */
+function parseBRL(str) {
+  if (!str) return 0;
+  let s = String(str).replace(/[^\d.,-]/g, '');
+  if (s.includes(',')) s = s.replace(/\./g, '').replace(',', '.');           // 3.500,00
+  else if ((s.match(/\./g) || []).length > 1 || /\.\d{3}$/.test(s)) s = s.replace(/\./g, ''); // 3.500
+  const n = parseFloat(s);
+  return isNaN(n) ? 0 : Math.round(n * 100) / 100;
+}
+const num = (n) => n.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const fmtDate = (iso) => { if (!iso) return ''; const [y, m, d] = iso.split('-'); return `${d}/${m}/${y}`; };
+function maskCNPJ(v) {
+  return v.replace(/\D/g, '').slice(0, 14)
+    .replace(/^(\d{2})(\d)/, '$1.$2')
+    .replace(/^(\d{2})\.(\d{3})(\d)/, '$1.$2.$3')
+    .replace(/\.(\d{3})(\d)/, '.$1/$2')
+    .replace(/(\d{4})(\d)/, '$1-$2');
+}
+function nextInvoiceNumber(last) {
+  if (!last) return 'INV-0001';
+  const m = last.match(/^(.*?)(\d+)$/);
+  return m ? m[1] + String(+m[2] + 1).padStart(m[2].length, '0') : last;
+}
+function todayISO() {
+  const d = new Date();
+  return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+}
+function previousMonthISO() {
+  const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - 1);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+}
+function toast(msg) {
+  const t = $('#toast'); t.textContent = msg; t.classList.add('show');
+  clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('show'), 2400);
+}
+
+/* ---------------- Armazenamento ---------------- */
+const load = () => { try { return JSON.parse(localStorage.getItem(STORAGE_KEY)) || {}; } catch { return {}; } };
+function save() {
+  const data = load();
+  $$('[data-save]').forEach(el => { data[el.id] = el.value; });
+  data.draft = {
+    invNumber: $('#invNumber').value, issueDate: $('#issueDate').value,
+    period: $('#period').value, values: getValues()
+  };
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+}
+
+/* ---------------- Valores da solicitação ---------------- */
+function addValue(label = '', amount = '') {
+  const row = document.createElement('div');
+  row.className = 'val-row';
+  row.innerHTML = `
+    <input class="v-label" placeholder="A que se refere (opcional)">
+    <input class="v-amount" inputmode="decimal" placeholder="0,00">
+    <button type="button" class="remove" title="Remover">×</button>`;
+  row.querySelector('.v-label').value = label;
+  row.querySelector('.v-amount').value = amount;
+  row.querySelector('.remove').onclick = () => {
+    if ($$('#values .val-row').length === 1) { toast('Informe pelo menos um valor.'); return; }
+    row.remove(); render();
+  };
+  row.querySelector('.v-amount').addEventListener('blur', e => {
+    if (e.target.value.trim()) e.target.value = num(parseBRL(e.target.value));
+    render();
+  });
+  $('#values').appendChild(row);
+  return row;
+}
+const getValues = () => [...$$('#values .val-row')].map(r => ({
+  label: r.querySelector('.v-label').value.trim(),
+  amount: r.querySelector('.v-amount').value.trim()
+}));
+const getTotal = () => getValues().reduce((s, v) => s + parseBRL(v.amount), 0);
+
+/* ---------------- Atividade ---------------- */
+function fillActivities() {
+  const sel = $('#activity');
+  sel.innerHTML = ACTIVITIES.map((a, i) =>
+    `<option value="${i}">${a[0].charAt(0).toUpperCase() + a[0].slice(1)}</option>`).join('') +
+    `<option value="${OTHER}">Outra (escrever abaixo)</option>`;
+}
+function getActivity() {
+  const v = $('#activity').value;
+  if (v === OTHER) return { pt: $('#actPt').value.trim(), en: $('#actEn').value.trim() };
+  const a = ACTIVITIES[+v] || ACTIVITIES[0];
+  return { pt: a[0], en: a[1] };
+}
+
+/* ---------------- Renderização ---------------- */
+function setOut(key, value, placeholder) {
+  $$(`[data-out="${key}"]`).forEach(el => {
+    el.textContent = value || placeholder;
+    el.classList.toggle('placeholder', !value);
+  });
+}
+function setCell(id, value, placeholder) {
+  const el = $(id);
+  el.textContent = value || placeholder;
+  el.classList.toggle('placeholder', !value);
+}
+
+function render() {
+  const invNo = $('#invNumber').value.trim();
+  const [y, m] = ($('#period').value || '').split('-');
+  const act = getActivity();
+  const total = getTotal();
+
+  setOut('invNumber', invNo, '[INV-0001]');
+  setOut('issueDate', fmtDate($('#issueDate').value), '[DD/MM/YYYY]');
+  setOut('pName', $('#pName').value.trim(), '[razão social completa]');
+  setOut('pCnpj', $('#pCnpj').value.trim(), '[00.000.000/0000-00]');
+  setOut('pAddress', $('#pAddress').value.trim(), '[endereço, cidade, estado, CEP, Brazil]');
+  setOut('pEmail', $('#pEmail').value.trim(), '[e-mail de contato]');
+
+  const monthYear = m ? `${MONTHS_EN[+m - 1]} ${y}` : '';
+  const descOk = monthYear && act.en;
+  setCell('#outDesc', descOk ? `Services rendered in ${monthYear} — ${act.en}` : '',
+    `Services rendered in ${monthYear || '[Month Year]'} — ${act.en || '[descrição breve do serviço]'}`);
+  setCell('#outAmount', total > 0 ? `BRL ${num(total)}` : '', 'BRL [0.000,00]');
+  setCell('#outTotal', total > 0 ? `BRL ${num(total)}` : '', 'BRL [0.000,00]');
+  $('#formTotal').textContent = `R$ ${num(total)}`;
+
+  $('#otherBox').hidden = $('#activity').value !== OTHER;
+
+  // Textos (iguais ao gerador do guia da Imperium)
+  const contrato = fmtDate($('#contractDate').value) || 'dd/mm/aaaa';
+  $('#outNfse').textContent =
+    `Serviços de ${act.pt || '[atividade]'} prestados remotamente à Imperium Strategic Operations LP, Canadá, ` +
+    `referente a ${m ? MONTHS_PT[+m - 1] + '/' + y : '[mês/ano]'}, conforme contrato de ${contrato} ` +
+    `e invoice nº ${invNo || '[INV-0000]'}. Resultado verificado no exterior.`;
+  $('#outSubject').textContent = `${$('#pName').value.trim() || '[RAZÃO SOCIAL]'} — ${m ? m + '/' + y : '[MM/AAAA]'}`;
+
+  save();
+}
+
+function renderFixed() {
+  $('#btName').textContent = BILL_TO.name;
+  $('#btAddress').textContent = BILL_TO.address;
+  $('#btCountry').textContent = BILL_TO.country;
+  $('#btBn').textContent = BILL_TO.bn;
+  $('#settle').textContent = SETTLEMENT;
+  $('#outMail').textContent = BILL_TO.financeEmail;
+}
+
+/* ---------------- Validação ---------------- */
+function validate() {
+  let ok = true;
+  const mark = (el, bad) => { el.classList.toggle('invalid', bad); if (bad) ok = false; };
+
+  $$('#form [required]').forEach(el => mark(el, !el.value.trim()));
+  if ($('#activity').value === OTHER) {
+    mark($('#actPt'), !$('#actPt').value.trim());
+    mark($('#actEn'), !$('#actEn').value.trim());
+  }
+  const cnpj = $('#pCnpj');
+  if (cnpj.value) mark(cnpj, cnpj.value.replace(/\D/g, '').length !== 14);
+  const email = $('#pEmail');
+  if (email.value) mark(email, !email.checkValidity());
+
+  $$('#values .v-amount').forEach(el => el.classList.remove('invalid'));
+  if (getTotal() <= 0) $$('#values .v-amount').forEach(el => mark(el, true));
+
+  if (!ok) {
+    const first = $('#form .invalid');
+    if (first) first.focus();
+    toast('Preencha os campos destacados em vermelho.');
+  }
+  return ok;
+}
+
+/* ---------------- Ações ---------------- */
+function generatePDF() {
+  if (!validate()) return;
+  const safe = s => s.replace(/[^\w\-]+/g, '_').replace(/^_+|_+$/g, '');
+  const oldTitle = document.title;
+  document.title = `Invoice_${safe($('#invNumber').value)}_${safe($('#pName').value).slice(0, 40)}`; // nome sugerido do PDF
+  const data = load(); data.lastInvoice = $('#invNumber').value.trim();
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+  window.print();
+  setTimeout(() => { document.title = oldTitle; }, 500);
+}
+
+function newInvoice() {
+  if (!confirm('Começar um novo invoice? Os dados da sua empresa serão mantidos.')) return;
+  const data = load();
+  $('#invNumber').value = nextInvoiceNumber(data.lastInvoice || $('#invNumber').value.trim());
+  $('#issueDate').value = todayISO();
+  $('#period').value = previousMonthISO();
+  $('#values').innerHTML = '';
+  addValue();
+  $$('.invalid').forEach(el => el.classList.remove('invalid'));
+  render();
+  toast('Novo invoice pronto para preencher.');
+}
+
+async function copyFrom(btn) {
+  const text = $('#' + btn.dataset.copy).textContent;
+  try { await navigator.clipboard.writeText(text); }
+  catch { prompt('Copie o texto abaixo:', text); return; }
+  btn.textContent = 'Copiado'; btn.classList.add('copied');
+  setTimeout(() => { btn.textContent = 'Copiar'; btn.classList.remove('copied'); }, 1400);
+}
+
+/* ---------------- Inicialização ---------------- */
+(function init() {
+  fillActivities();
+  const data = load();
+  $$('[data-save]').forEach(el => { if (data[el.id] != null) el.value = data[el.id]; });
+  if (!$('#activity').value) $('#activity').value = '0';
+
+  const d = data.draft;
+  $('#invNumber').value = d?.invNumber || nextInvoiceNumber(data.lastInvoice);
+  $('#issueDate').value = d?.issueDate || todayISO();
+  $('#period').value = d?.period || previousMonthISO();
+  (d?.values?.length ? d.values : [{}]).forEach(v => addValue(v.label || '', v.amount || ''));
+
+  renderFixed();
+  render();
+
+  $('#pCnpj').addEventListener('input', e => { e.target.value = maskCNPJ(e.target.value); });
+  $('#form').addEventListener('input', e => { e.target.classList.remove('invalid'); render(); });
+  $('#form').addEventListener('change', render);
+  $('#addValue').onclick = () => { addValue().querySelector('.v-amount').focus(); render(); };
+  $('#btnPdf').onclick = generatePDF;
+  $('#btnNew').onclick = newInvoice;
+  $$('[data-copy]').forEach(b => b.addEventListener('click', () => copyFrom(b)));
+})();
+</script>
+</body>
+</html>
